@@ -5,8 +5,6 @@ import {
   Operation,
 } from "../../src/dateUtil.js";
 
-// Ported from esword-cli: src/test/java/com/codified/esword/revelationunsealed/WithoutWitnessTest.java
-
 describe("Servant", () => {
   test("determineMonthAndDay: subtract from MonthDay returns May 13", () => {
     const description =
