@@ -3,7 +3,7 @@ import {
   determineMonthAndDay,
   monthDay,
   Operation,
-} from "../../src/dateUtils.js";
+} from "../../src/dateUtil.js";
 
 // Ported from esword-cli: src/test/java/com/codified/esword/revelationunsealed/WithoutWitnessTest.java
 
