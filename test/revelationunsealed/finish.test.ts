@@ -5,7 +5,7 @@ import {
   Operation,
 } from "../../src/dateUtil.js";
 
-describe("Finish", () => {
+describe("finish", () => {
   test("determineMonthAndDay: add from MonthDay returns October 30", () => {
     const description =
       "Luke 14:28 For which of you, intending to build a tower, sitteth not down first, and counteth the cost, whether he have sufficient to finish G535 it?";

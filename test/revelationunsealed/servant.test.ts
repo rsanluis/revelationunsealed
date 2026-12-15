@@ -5,7 +5,7 @@ import {
   Operation,
 } from "../../src/dateUtil.js";
 
-describe("Servant", () => {
+describe("servant", () => {
   test("determineMonthAndDay: subtract from MonthDay returns May 13", () => {
     const description =
       "H5649 עֲבַד ‛ăbad ab-ad' (Chaldee); from H5648; a servant: - servant.";

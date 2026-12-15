@@ -7,7 +7,7 @@ import {
 
 // Ported from esword-cli: src/test/java/com/codified/esword/revelationunsealed/WithoutWitnessTest.java
 
-describe("WithoutWitness", () => {
+describe("without witness", () => {
   test("determineMonthAndDay: add from MonthDay returns February 4", () => {
     const description =
       "Act 14:17 Nevertheless he left not himself without witness, G267 in that he did " +
