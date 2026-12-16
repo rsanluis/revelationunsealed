@@ -11,5 +11,9 @@ export default defineConfig({
 
     // List every test by name in the output (like JUnit), not just a per-file summary
     reporters: ['default'],
+
+    // Reuse workers across test files instead of spawning a fresh one per file (faster startup).
+    // Trade-off: module state, mocks and globals can leak between files.
+    isolate: false,
   },
 })
