@@ -11,10 +11,9 @@
     "setup:db": "node scripts/downloadBibleDb.ts"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^9.6.0",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
     "@types/yauzl": "^3.4.0",
     "@vitest/ui": "latest",
-    "better-sqlite3": "^13.2.0",
     "vite": "latest",
     "vitest": "latest",
     "yauzl": "^3.4.0"

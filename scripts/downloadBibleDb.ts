@@ -1,6 +1,10 @@
 // Port of the `downloadBibleDb` Gradle task from rsanluis/esword-cli (build.gradle):
-// if kjv+matches.bbli is missing from the project root, download the zipped release
-// from esword-db, extract just the .bbli entry, and move it into place.
+// if kjv+matches.bbli is missing from the project root, extract it from the zipped
+// esword-db release and move it into place.
+//
+// The release zip is committed at data/kjv+matches-1.0.4.zip, so no network is needed.
+// This matters on StackBlitz, where GitHub release downloads are blocked by CORS.
+// If that zip is missing, it falls back to downloading the release from GitHub.
 //
 // Run directly:   node scripts/downloadBibleDb.ts   (or: npm run setup:db)
 // Also runs automatically before tests via Vitest's globalSetup (see vite.config.ts).
@@ -18,6 +22,9 @@ export const BIBLE_DB_URL =
   "https://github.com/rsanluis/esword-db/releases/download/1.0.4/kjv+matches-1.0.4.zip";
 export const BIBLE_DB_FILE = fileURLToPath(
   new URL("../kjv+matches.bbli", import.meta.url),
+);
+export const BIBLE_DB_ZIP = fileURLToPath(
+  new URL("../data/kjv+matches-1.0.4.zip", import.meta.url),
 );
 
 /** Downloads `url` to `dest`, streaming to disk. */
@@ -64,25 +71,34 @@ function extractEntry(zipPath: string, name: string, dest: string): Promise<bool
   });
 }
 
-/** Ensures `target` exists, downloading and extracting it from `url` if it does not. */
+/**
+ * Ensures `target` exists. If it does not, extracts it from `localZip` when that is
+ * present, otherwise downloads the zip from `url` first.
+ */
 export async function ensureBibleDb(
   target: string = BIBLE_DB_FILE,
   url: string = BIBLE_DB_URL,
+  localZip: string = BIBLE_DB_ZIP,
 ): Promise<void> {
   if (existsSync(target)) return;
 
   const name = basename(target);
-  const zip = `${target}.zip.part`;
+  const useLocal = existsSync(localZip);
+  const zip = useLocal ? localZip : `${target}.zip.part`;
   const tmp = `${target}.part`;
-  console.log(`Downloading ${url} ...`);
   try {
-    await download(url, zip);
+    if (useLocal) {
+      console.log(`Extracting ${name} from ${localZip} ...`);
+    } else {
+      console.log(`Downloading ${url} ...`);
+      await download(url, zip);
+    }
     if (!(await extractEntry(zip, name, tmp))) {
-      throw new Error(`${name} not found in ${url}`);
+      throw new Error(`${name} not found in ${useLocal ? localZip : url}`);
     }
     await rename(tmp, target);
   } finally {
-    await rm(zip, { force: true });
+    if (!useLocal) await rm(zip, { force: true });
     await rm(tmp, { force: true });
   }
   console.log(`Saved ${target} (${statSync(target).size} bytes)`);
