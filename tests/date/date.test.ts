@@ -10,7 +10,7 @@ import {
 
 // Ported from esword-cli: src/test/java/com/codified/esword/util/DateUtilsTest.java
 
-describe("DateUtil", () => {
+describe("date library tests", () => {
   test("determineMonthAndDay: add 3117 days to 10/30 returns May 13", () => {
     expect(determineMonthAndDay(monthDay(10, 30), Operation.ADD, 3117)).toBe(
       "May 13",

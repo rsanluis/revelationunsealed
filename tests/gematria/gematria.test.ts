@@ -5,7 +5,7 @@ import {
   getSimpleGematriaValue,
 } from "../../src/gematria.js";
 
-describe("gematriaUtil", () => {
+describe("gematria library tests", () => {
   describe("getSimpleGematriaValue", () => {
     test("A=1 ... Z=26", () => {
       expect(getSimpleGematriaValue("A")).toBe(1);
