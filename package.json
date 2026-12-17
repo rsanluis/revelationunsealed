@@ -7,14 +7,17 @@
   "scripts": {
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "setup:db": "node scripts/downloadBibleDb.ts"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
+    "@types/yauzl": "^3.4.0",
     "@vitest/ui": "latest",
     "better-sqlite3": "^13.2.0",
     "vite": "latest",
-    "vitest": "latest"
+    "vitest": "latest",
+    "yauzl": "^3.4.0"
   },
   "stackblitz": {
     "startCommand": "false"
