@@ -6,7 +6,7 @@ import {
   localDate,
   monthDay,
   Operation,
-} from "../src/dateUtil.js";
+} from "../../src/dateUtil.js";
 
 // Ported from esword-cli: src/test/java/com/codified/esword/util/DateUtilsTest.java
 
