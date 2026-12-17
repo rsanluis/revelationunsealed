@@ -4,7 +4,7 @@ import {
   determineMonthAndDay,
   monthDay,
   Operation,
-} from "../../src/dateUtil.js";
+} from "../../src/date.js";
 
 describe("hope H8431", () => {
   test("determineExactMonthDayAndYear: zero-padded string is accepted", () => {

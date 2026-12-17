@@ -3,7 +3,7 @@ import {
   determineMonthAndDay,
   monthDay,
   Operation,
-} from "../../src/dateUtil.js";
+} from "../../src/date.js";
 
 describe("joy test 1", () => {
   test("determineMonthAndDay: add from MonthDay returns October 30", () => {
