@@ -3,7 +3,7 @@ import {
   getEnglishGematriaValue,
   getHebrewGematriaValue,
   getSimpleGematriaValue,
-} from "../src/gematriaUtil.js";
+} from "../../src/gematriaUtil.js";
 
 describe("gematriaUtil", () => {
   describe("getSimpleGematriaValue", () => {
