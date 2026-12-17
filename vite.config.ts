@@ -15,8 +15,5 @@ export default defineConfig({
     // Reuse workers across test files instead of spawning a fresh one per file (faster startup).
     // Trade-off: module state, mocks and globals can leak between files.
     isolate: false,
-
-    // Download kjv+matches.bbli into the project root before any test runs, if it is missing.
-    globalSetup: ["./scripts/extractBibleDb.ts"],
   },
 })

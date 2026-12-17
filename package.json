@@ -7,8 +7,7 @@
   "scripts": {
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:run": "vitest run",
-    "setup:db": "node scripts/extractBibleDb.ts"
+    "test:run": "vitest run"
   },
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
