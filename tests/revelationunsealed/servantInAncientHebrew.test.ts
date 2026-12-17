@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getHebrewGematriaValue } from "../../src/gematriaUtil.js";
+import { getHebrewGematriaValue } from "../../src/gematria.js";
 
 describe("servant in ancient Hebrew", () => {
   test("Eved (עֶבֶד) — Ayin, Bet, Dalet — has a gematria value of 76", () => {
