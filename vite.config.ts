@@ -17,6 +17,6 @@ export default defineConfig({
     isolate: false,
 
     // Download kjv+matches.bbli into the project root before any test runs, if it is missing.
-    globalSetup: ["./scripts/downloadBibleDb.ts"],
+    globalSetup: ["./scripts/extractBibleDb.ts"],
   },
 })
