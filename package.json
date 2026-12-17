@@ -10,7 +10,9 @@
     "test:run": "vitest run"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@vitest/ui": "latest",
+    "better-sqlite3": "^13.2.0",
     "vite": "latest",
     "vitest": "latest"
   },
