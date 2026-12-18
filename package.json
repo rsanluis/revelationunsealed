@@ -5,6 +5,7 @@
   "license": "MIT",
   "main": "index.js",
   "scripts": {
+    "esword": "node src/esword/main.ts",
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:run": "vitest run"
