@@ -9,7 +9,7 @@ npx vitest run test -t "determineMonthAndDay: add 3117 days to 10/30 returns May
 ```
 
 ## Search the KJV+ Bible from the command line
-Requires Node.js 22.18 or later. Run `npm install` first. On Mac and Linux use `sh esword` instead of `esword` (in PowerShell: `.\esword`).
+Requires Node.js 22.18 or later. Run `npm install` first. On Mac, Linux and StackBlitz use `./esword` instead of `esword` (in PowerShell: `.\esword`).
 ```
 esword search -c Bible -s obey
 esword search -v -c NewTestament -s babes

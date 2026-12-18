@@ -1,3 +1,4 @@
-#!/bin/sh
-
-exec node "$(dirname "$0")/src/esword/main.ts" "$@"
+#!/usr/bin/env node
+// Launcher for the esword CLI. A Node script rather than a shell script, so it also
+// runs in StackBlitz, whose shell (jsh) cannot run #!/bin/sh scripts.
+import "./src/esword/main.ts";
