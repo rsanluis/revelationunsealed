@@ -7,6 +7,8 @@ Determine Month and Day by adding 3117 days to October 30 using the range of yea
 ```js
 npx vitest run test -t "determineMonthAndDay: add 3117 days to 10/30 returns May 13"
 ```
+https://stackblitz.com/~/github.com/rsanluis/revelationunsealed?startScript=esword%20search%20--%20%20-c%20Bible%20-s%20horses&view=editor
+
 
 ## Search the KJV+ Bible from the command line
 Requires Node.js 22.18 or later. Run `npm install` first. On Mac, Linux and StackBlitz use `./esword` instead of `esword` (in PowerShell: `.\esword`).
