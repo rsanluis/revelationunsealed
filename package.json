@@ -12,11 +12,9 @@
   },
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
-    "@types/yauzl": "^3.4.0",
-    "@vitest/ui": "latest",
+    "@vitest/ui": "4.1.12",
     "vite": "latest",
-    "vitest": "latest",
-    "yauzl": "^3.4.0"
+    "vitest": "4.1.12"
   },
   "stackblitz": {
     "startCommand": "false"
