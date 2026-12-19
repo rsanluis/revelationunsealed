@@ -1,6 +1,18 @@
 import sqlite3InitModule, { type Database } from "@sqlite.org/sqlite-wasm";
-import { readFileSync } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { fileURLToPath } from "node:url";
+import { brotliDecompressSync } from "node:zlib";
+
+type Wasm = Awaited<ReturnType<typeof sqlite3InitModule>>["wasm"];
 
 // TypeScript port of the DAOs in com.codified.esword.dao (esword-cli).
 // Uses the official SQLite WebAssembly build instead of a native module, so it also
@@ -71,9 +83,112 @@ const RESULT_COLUMNS =
   "bible.book, book.title, book.short_title as shortTitle, bible.chapter, bible.verse";
 const HIGHLIGHTED_SCRIPTURE = `highlight(BibleFTS, 3, '${MATCH_START_TAG}', '${MATCH_END_TAG}') as scripture`;
 
+// The repository ships only the Brotli-compressed file (about 6 MB instead of 36 MB).
+// The first open decompresses it once to DEFAULT_DATABASE_PATH (git-ignored), and later
+// opens read that cache directly, because reading 36 MB from disk is much faster than
+// decompressing it again on every start.
+export const COMPRESSED_DATABASE_PATH = fileURLToPath(
+  new URL("../../kjv+matches.bbli.br", import.meta.url),
+);
 export const DEFAULT_DATABASE_PATH = fileURLToPath(
   new URL("../../kjv+matches.bbli", import.meta.url),
 );
+
+const mtimeOf = (path: string): number | undefined =>
+  statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+
+/**
+ * Decompresses `compressedPath` to `path` when `path` is missing or older (for example
+ * after a git pull brought a new compressed file). Returns the decompressed bytes it
+ * wrote, or undefined when the cache was already up to date.
+ */
+function refreshCache(
+  path: string,
+  compressedPath: string,
+): Uint8Array | undefined {
+  const compressedTime = mtimeOf(compressedPath);
+  if (compressedTime === undefined) return undefined; // No compressed file: use path as is.
+  const cacheTime = mtimeOf(path);
+  if (cacheTime !== undefined && cacheTime >= compressedTime) return undefined;
+  const bytes = brotliDecompressSync(readFileSync(compressedPath));
+  try {
+    // Write to a temporary file and rename it, so an interrupted run never leaves a
+    // truncated cache behind.
+    const temporary = `${path}.${process.pid}.tmp`;
+    writeFileSync(temporary, bytes);
+    renameSync(temporary, path);
+  } catch {
+    // A read-only folder: keep working from the decompressed bytes in memory.
+  }
+  return bytes;
+}
+
+/** Copies `bytes` into the WebAssembly heap. */
+function copyIntoHeap(wasm: Wasm, bytes: Uint8Array): number {
+  // Not allocFromTypedArray: it rejects a Node Buffer, and wrapping one in a
+  // Uint8Array would copy all 36 MB once more.
+  const pointer = wasm.alloc(bytes.length) as number;
+  wasm.heap8u().set(bytes, pointer);
+  return pointer;
+}
+
+/** Reads the file straight into the WebAssembly heap, skipping any copy in JavaScript. */
+function readIntoHeap(
+  wasm: Wasm,
+  path: string,
+): { pointer: number; size: number } {
+  const fd = openSync(path, "r");
+  try {
+    const { size } = fstatSync(fd);
+    const pointer = wasm.alloc(size) as number;
+    try {
+      // Take the heap view after alloc: alloc may grow the heap and invalidate older views.
+      const heap = wasm.heap8u();
+      for (let read = 0; read < size; ) {
+        const n = readSync(fd, heap, pointer + read, size - read, read);
+        if (n === 0) throw new Error(`Unexpected end of file: ${path}`);
+        read += n;
+      }
+      return { pointer, size };
+    } catch (error) {
+      wasm.dealloc(pointer);
+      throw error;
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Loads the database file into an in-memory, read-only database: the file on disk is
+ * never touched. When `compressedPath` exists, `path` is a cache of it (see refreshCache).
+ */
+export async function openDatabaseFile(
+  path = DEFAULT_DATABASE_PATH,
+  compressedPath = path === DEFAULT_DATABASE_PATH
+    ? COMPRESSED_DATABASE_PATH
+    : `${path}.br`,
+): Promise<Database> {
+  const sqlite3 = await sqlite3InitModule();
+  const { capi, wasm } = sqlite3;
+  // Failed queries throw; do not also log their SQL to the console.
+  sqlite3.config.warn = () => {};
+  const decompressed = refreshCache(path, compressedPath);
+  const { pointer, size } = decompressed
+    ? { pointer: copyIntoHeap(wasm, decompressed), size: decompressed.length }
+    : readIntoHeap(wasm, path);
+  const db = new sqlite3.oo1.DB();
+  const rc = capi.sqlite3_deserialize(
+    db.pointer!,
+    "main",
+    pointer,
+    size,
+    size,
+    capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY,
+  );
+  db.checkRc(rc);
+  return db;
+}
 
 export class EswordDatabase {
   readonly #db: Database;
@@ -84,23 +199,7 @@ export class EswordDatabase {
 
   /** Loads the file into an in-memory, read-only database: the file on disk is never touched. */
   static async open(path = DEFAULT_DATABASE_PATH): Promise<EswordDatabase> {
-    const sqlite3 = await sqlite3InitModule();
-    const { capi, wasm } = sqlite3;
-    // Failed queries throw; do not also log their SQL to the console.
-    sqlite3.config.warn = () => {};
-    const bytes = new Uint8Array(readFileSync(path));
-    const pointer = wasm.allocFromTypedArray(bytes);
-    const db = new sqlite3.oo1.DB();
-    const rc = capi.sqlite3_deserialize(
-      db.pointer!,
-      "main",
-      pointer,
-      bytes.length,
-      bytes.length,
-      capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY,
-    );
-    db.checkRc(rc);
-    return new EswordDatabase(db);
+    return new EswordDatabase(await openDatabaseFile(path));
   }
 
   close(): void {
