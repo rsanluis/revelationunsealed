@@ -18,5 +18,9 @@
   },
   "stackblitz": {
     "startCommand": "false"
+  },
+  "overrides": {
+    "vitest": "$vitest",
+    "@vitest/ui": "$@vitest/ui"
   }
 }
