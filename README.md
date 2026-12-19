@@ -18,7 +18,9 @@ esword wordmatch -c DanRev -m 30
 ```
 Run `esword search` or `esword wordmatch` without options to list the available options and contexts.
 
-Run only the tests that query the Bible database (`kjv+matches.bbli`)
+The Bible database ships Brotli-compressed as `kjv+matches.bbli.br` (6 MB instead of 36 MB). The first run decompresses it once to `kjv+matches.bbli` (git-ignored), and later runs read that file directly. It is decompressed again only when `kjv+matches.bbli.br` changes.
+
+Run only the tests that query the Bible database
 ```
 npx vitest run tests/esword
 ```
