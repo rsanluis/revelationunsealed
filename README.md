@@ -9,7 +9,7 @@ npx vitest run test -t "determineMonthAndDay: add 3117 days to 10/30 returns May
 ```
 https://stackblitz.com/~/github.com/rsanluis/revelationunsealed?startScript=esword%20--%20search%20-c%20Bible%20-s%20horses%20-v&view=editor
 
-[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz_small.svg)](https://stackblitz.com/~/github.com/rsanluis/revelationunsealed?startScript=esword%20--%20search%20-c%20Bible%20-s%20horses%20-v&view=editor)
+[![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz_small.svg)](https://stackblitz.com/~/github.com/rsanluis/revelationunsealed?startScript=esword+--+search+-c+Bible+-s+horses+-v)
 
 ## Search the KJV+ Bible from the command line
 Requires Node.js 22.18 or later. Run `npm install` first. On Mac, Linux and StackBlitz use `./esword` instead of `esword` (in PowerShell: `.\esword`).
