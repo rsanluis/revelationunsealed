@@ -1,35 +1,17 @@
-import sqlite3InitModule, { type Database } from "@sqlite.org/sqlite-wasm";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import type { Database } from "@sqlite.org/sqlite-wasm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { openDatabaseFile } from "../../src/esword/database.js";
 
 // Migrated from esword-db: src/test/java/com/codified/esword/VerifyCountsTest.java
 // Uses the official SQLite WebAssembly build instead of a native module, so it also
 // runs in browser-based Node environments such as StackBlitz. It includes FTS5,
 // which the BibleFTS full-text table needs.
-const dbPath = fileURLToPath(
-  new URL("../../kjv+matches.bbli", import.meta.url),
-);
-
 describe("VerifyCounts: row counts of the kjv+matches.bbli tables", () => {
   let db: Database;
 
   beforeAll(async () => {
-    const sqlite3 = await sqlite3InitModule();
-    const { capi, wasm } = sqlite3;
     // Load the file into an in-memory, read-only database: the file on disk is never touched.
-    const bytes = new Uint8Array(readFileSync(dbPath));
-    const pointer = wasm.allocFromTypedArray(bytes);
-    db = new sqlite3.oo1.DB();
-    const rc = capi.sqlite3_deserialize(
-      db.pointer!,
-      "main",
-      pointer,
-      bytes.length,
-      bytes.length,
-      capi.SQLITE_DESERIALIZE_FREEONCLOSE | capi.SQLITE_DESERIALIZE_READONLY,
-    );
-    db.checkRc(rc);
+    db = await openDatabaseFile();
   });
 
   afterAll(() => {
