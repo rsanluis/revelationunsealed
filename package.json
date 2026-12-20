@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
+    "@types/node": "^24.19.5",
     "@vitest/ui": "4.1.12",
     "vite": "latest",
     "vitest": "4.1.12"
