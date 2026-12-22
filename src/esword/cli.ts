@@ -10,6 +10,11 @@ import {
   WORD_MATCH_CONTEXTS,
   type WordMatchContext,
 } from "./database.ts";
+import {
+  isSkippedGreekNumber,
+  lookupStrongs,
+  parseStrongsCode,
+} from "./strongs.ts";
 
 // TypeScript port of the picocli commands in com.codified.esword.commands (esword-cli).
 
@@ -27,7 +32,8 @@ Command line utility to search the KJV+ Bible
 Commands:
   search     Search the KJV+ Bible using Full Text Search
   wordmatch  Search the KJV+ Bible using Word Matches
-  verses     Show a verse or a range of verses of the KJV+ Bible`;
+  verses     Show a verse or a range of verses of the KJV+ Bible
+  strong     Show the Strong's dictionary entry for a Hebrew or Greek code`;
 
 const SEARCH_USAGE = `Usage: esword search [-v] [-hs] [-c=<context>] [-s=<searchStr>]
 Search the KJV+ Bible using Full Text Search
@@ -59,6 +65,12 @@ Show a verse or a range of verses of the KJV+ Bible
                               case.  Quote a title with spaces:
                               "Song of Solomon:2:1"`;
 
+const STRONG_USAGE = `Usage: esword strong -c=<code>
+Show the Strong's dictionary entry for a Hebrew or Greek code
+  -c, --code=<code>         Strong's code: H315 for Hebrew, G25 for Greek (h
+                              and g work too), or just 315 for both
+Dictionaries: Open Scriptures Strong's, https://github.com/openscriptures/strongs`;
+
 const SEARCH_OPTIONS = {
   context: { type: "string", short: "c" },
   "search-str": { type: "string", short: "s" },
@@ -85,6 +97,14 @@ const STRONGS_NUMBERS =
 
 // title:chapter:verse or title:chapter:fromVerse-toVerse. The title may itself contain spaces.
 const VERSE_REFERENCE = /^(.+?)\s*:\s*(\d+)\s*:\s*(\d+)(?:\s*-\s*(\d+))?$/;
+
+const STRONG_OPTIONS = {
+  code: { type: "string", short: "c" },
+} as const satisfies ParseArgsConfig["options"];
+
+// Long options also accepted with a single dash, as "-verse" and "-code"; parseArgs
+// would read those as a run of short options. "-hs" is two letters, so it is one too.
+const SINGLE_DASH_LONG_OPTIONS = /^-(verse|code)(?==|$)/;
 
 const SCRIPTURE_STYLES: readonly (readonly [tag: string, ansi: string])[] = [
   [MATCH_START_TAG, ANSI_COLOR_YELLOW + ANSI_BOLD],
@@ -142,6 +162,9 @@ export async function run(
         return 0;
       case "verses":
         await verses(rest, output, openDatabase);
+        return 0;
+      case "strong":
+        strong(rest, output);
         return 0;
       default:
         throw new UsageError("Unrecognized argument", ROOT_USAGE);
@@ -284,10 +307,8 @@ async function verses(
     output.out(`\n${VERSES_USAGE}\n`);
     return;
   }
-  // Also accept the single-dash long form "-verse".
-  const normalized = args.map((arg) => arg.replace(/^-verse(?==|$)/, "--verse"));
   const { verse: reference, "hide-strongs": hideStrongs } = parseOptions(
-    normalized,
+    args,
     VERSES_OPTIONS,
     VERSES_USAGE,
   );
@@ -361,6 +382,57 @@ async function verses(
   output.out("");
 }
 
+function strong(args: readonly string[], output: Output): void {
+  if (args.length === 0) {
+    output.out(`\n${STRONG_USAGE}\n`);
+    return;
+  }
+  const { code } = parseOptions(args, STRONG_OPTIONS, STRONG_USAGE);
+  if (code === undefined) {
+    throw new UsageError("Missing Strong's code", STRONG_USAGE);
+  }
+  const parsed = parseStrongsCode(code);
+  if (parsed === undefined) {
+    throw new UsageError(
+      `Invalid Strong's code [${code}]: expected a number, optionally preceded by H (Hebrew) or G (Greek)`,
+      STRONG_USAGE,
+    );
+  }
+  const entries = lookupStrongs(parsed);
+  if (entries.length === 0) {
+    throw new UsageError(
+      `No Strong's entry for [${code}] in ${parsed.languages.join(" or ")}` +
+        (isSkippedGreekNumber(parsed.number) && parsed.languages.includes("Greek")
+          ? " (Strong's Greek numbering skips G2717 and G3203 to G3302)"
+          : ""),
+      STRONG_USAGE,
+    );
+  }
+
+  output.out("");
+  for (const entry of entries) {
+    const heading = [
+      `${ANSI_COLOR_YELLOW}${ANSI_BOLD}${entry.lemma}${ANSI_RESET}`,
+      entry.transliteration,
+      entry.pronunciation && `(${entry.pronunciation})`,
+    ].filter(Boolean);
+    output.out(
+      `${ANSI_FG_WHITE_BG_BLUE}${entry.code}${ANSI_RESET}  ${entry.language}  ${heading.join("  ")}`,
+    );
+    for (const [label, value] of [
+      ["Derivation", entry.derivation],
+      ["Definition", entry.definition],
+      ["KJV", entry.kjvDefinition],
+    ] as const) {
+      if (value === undefined) continue;
+      output.out(
+        `  ${ANSI_COLOR_WHITE}${ANSI_BOLD}${label.padEnd(12)}${ANSI_RESET}${highlightStrongsCodes(value)}`,
+      );
+    }
+    output.out("");
+  }
+}
+
 function parseOptions<T extends NonNullable<ParseArgsConfig["options"]>>(
   args: readonly string[],
   options: T,
@@ -369,7 +441,11 @@ function parseOptions<T extends NonNullable<ParseArgsConfig["options"]>>(
   // Like picocli, also accept "-c=Bible"; parseArgs only knows "-c Bible" and "-cBible".
   // parseArgs short options are a single letter, so map "-hs" to its long form.
   const normalized = args.map((arg) =>
-    arg === "-hs" ? "--hide-strongs" : arg.replace(/^(-[a-z])=(?=.)/, "$1"),
+    arg === "-hs"
+      ? "--hide-strongs"
+      : arg
+          .replace(SINGLE_DASH_LONG_OPTIONS, "-$&")
+          .replace(/^(-[a-z])=(?=.)/, "$1"),
   );
   try {
     return parseArgs({ args: normalized, options }).values;
@@ -391,6 +467,10 @@ const isWordMatchContext = (context: string): context is WordMatchContext =>
 /** Removes the Strong's numbers from a verse, leaving the words and punctuation. */
 export const removeStrongs = (scripture: string): string =>
   scripture.replace(STRONGS_NUMBERS, "").replace(/ {2,}/g, " ").trim();
+
+/** Shows the Strong's codes a dictionary entry refers to, as H310, in the color used in verses. */
+const highlightStrongsCodes = (text: string): string =>
+  text.replace(/\b[HG]\d+\b/g, `${ANSI_COLOR_CYAN}$&${ANSI_RESET}`);
 
 const colorize = (scripture: string): string =>
   SCRIPTURE_STYLES.reduce(

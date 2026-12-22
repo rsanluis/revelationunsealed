@@ -22,9 +22,14 @@ esword verses -v Genesis:3:1
 esword verses -v gen:3:3-9
 esword verses -hs -v Genesis:3:8
 esword search -v -hs -c Bible -s horses
+esword strong -c H315
+esword strong -c g25
+esword strong -c 315
 ```
 Add `-hs` (`--hide-strongs`) to `esword verses` or `esword search -v` to hide the Strong's numbers (H1234, G1234) in the verses.
-Run `esword search`, `esword wordmatch` or `esword verses` without options to list the available options and contexts.
+Run `esword search`, `esword wordmatch`, `esword verses` or `esword strong` without options to list the available options and contexts.
+
+`esword strong` shows the Strong's dictionary entry for a code: `H` for Hebrew, `G` for Greek (case does not matter), or a bare number for both. The dictionaries in [`strongs/`](strongs/) come unchanged from the [Open Scriptures Strong's project](https://github.com/openscriptures/strongs) and are licensed CC-BY-SA; see [`strongs/README.md`](strongs/README.md).
 
 The Bible database ships Brotli-compressed as `kjv+matches.bbli.br` (6 MB instead of 36 MB). The first run decompresses it once to `kjv+matches.bbli` (git-ignored), and later runs read that file directly. It is decompressed again only when `kjv+matches.bbli.br` changes.
 
