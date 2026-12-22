@@ -18,8 +18,13 @@ esword search -c Bible -s obey
 esword search -v -c NewTestament -s babes
 esword wordmatch -c Bible -w horses
 esword wordmatch -c DanRev -m 30
+esword verses -v Genesis:3:1
+esword verses -v gen:3:3-9
+esword verses -hs -v Genesis:3:8
+esword search -v -hs -c Bible -s horses
 ```
-Run `esword search` or `esword wordmatch` without options to list the available options and contexts.
+Add `-hs` (`--hide-strongs`) to `esword verses` or `esword search -v` to hide the Strong's numbers (H1234, G1234) in the verses.
+Run `esword search`, `esword wordmatch` or `esword verses` without options to list the available options and contexts.
 
 The Bible database ships Brotli-compressed as `kjv+matches.bbli.br` (6 MB instead of 36 MB). The first run decompresses it once to `kjv+matches.bbli` (git-ignored), and later runs read that file directly. It is decompressed again only when `kjv+matches.bbli.br` changes.
 

@@ -4,6 +4,8 @@ import {
   type EswordDatabase,
   MATCH_END_TAG,
   MATCH_START_TAG,
+  MAX_TITLE_PREFIX,
+  MIN_TITLE_PREFIX,
   type SearchResult,
   WORD_MATCH_CONTEXTS,
   type WordMatchContext,
@@ -24,14 +26,17 @@ const ROOT_USAGE = `Usage: esword [COMMAND]
 Command line utility to search the KJV+ Bible
 Commands:
   search     Search the KJV+ Bible using Full Text Search
-  wordmatch  Search the KJV+ Bible using Word Matches`;
+  wordmatch  Search the KJV+ Bible using Word Matches
+  verses     Show a verse or a range of verses of the KJV+ Bible`;
 
-const SEARCH_USAGE = `Usage: esword search [-v] [-c=<context>] [-s=<searchStr>]
+const SEARCH_USAGE = `Usage: esword search [-v] [-hs] [-c=<context>] [-s=<searchStr>]
 Search the KJV+ Bible using Full Text Search
   -c, --context=<context>   Search context: [Bible, OldTestament, Pentateuch,
                               History, Wisdom, MajorProphets, MinorProphets,
                               NewTestament, GospelsActs, PaulsLetters,
                               GeneralLetters, Apocalypse]
+  -hs, --hide-strongs       Hide the Strong's numbers (H1234, G1234) in the
+                              verses shown with -v
   -s, --search-str=<searchStr>
                             Search string
   -v, --verbose             Verbose mode.  Show Bible verses`;
@@ -44,10 +49,21 @@ Search the KJV+ Bible using Word Matches
                             Search by matches
   -w, --word=<searchByWord> Search by word`;
 
+const VERSES_USAGE = `Usage: esword verses [-hs] -v=<title:chapter:verse>
+Show a verse or a range of verses of the KJV+ Bible
+  -hs, --hide-strongs       Hide the Strong's numbers (H1234, G1234)
+  -v, --verse=<title:chapter:verse>
+                            Bible reference, for example Genesis:3:1 or
+                              Genesis:3:3-9.  The title is the full or short
+                              book title, or its first 3 to 5 letters, in any
+                              case.  Quote a title with spaces:
+                              "Song of Solomon:2:1"`;
+
 const SEARCH_OPTIONS = {
   context: { type: "string", short: "c" },
   "search-str": { type: "string", short: "s" },
   verbose: { type: "boolean", short: "v" },
+  "hide-strongs": { type: "boolean" },
 } as const satisfies ParseArgsConfig["options"];
 
 const WORDMATCH_OPTIONS = {
@@ -56,11 +72,27 @@ const WORDMATCH_OPTIONS = {
   word: { type: "string", short: "w" },
 } as const satisfies ParseArgsConfig["options"];
 
+const VERSES_OPTIONS = {
+  verse: { type: "string", short: "v" },
+  "hide-strongs": { type: "boolean" },
+} as const satisfies ParseArgsConfig["options"];
+
+// A run of Strong's numbers, each in <num> tags, sometimes wrapped in parentheses as
+// <sup>(</sup><num>H853</num><sup>)</sup>, together with the whitespace before it.
+// ".*?" rather than "[^<]*", so a search highlight inside a number is removed with it.
+const STRONGS_NUMBERS =
+  /\s*(?:<sup>\(<\/sup>)?<num>.*?<\/num>(?:\s*<num>.*?<\/num>)*(?:<sup>\)<\/sup>)?/g;
+
+// title:chapter:verse or title:chapter:fromVerse-toVerse. The title may itself contain spaces.
+const VERSE_REFERENCE = /^(.+?)\s*:\s*(\d+)\s*:\s*(\d+)(?:\s*-\s*(\d+))?$/;
+
 const SCRIPTURE_STYLES: readonly (readonly [tag: string, ansi: string])[] = [
   [MATCH_START_TAG, ANSI_COLOR_YELLOW + ANSI_BOLD],
   [MATCH_END_TAG, ANSI_RESET],
   ["<num>", ANSI_COLOR_CYAN],
   ["</num>", ANSI_RESET],
+  ["<b>", ANSI_BOLD],
+  ["</b>", ANSI_RESET],
   ["<i>", ANSI_ITALICIZED],
   ["</i>", ANSI_RESET],
   ["<red>", ANSI_COLOR_RED],
@@ -108,6 +140,9 @@ export async function run(
       case "wordmatch":
         await wordMatch(rest, output, openDatabase);
         return 0;
+      case "verses":
+        await verses(rest, output, openDatabase);
+        return 0;
       default:
         throw new UsageError("Unrecognized argument", ROOT_USAGE);
     }
@@ -131,6 +166,7 @@ async function search(
     context,
     "search-str": searchStr,
     verbose,
+    "hide-strongs": hideStrongs,
   } = parseOptions(args, SEARCH_OPTIONS, SEARCH_USAGE);
   if (context === undefined) {
     throw new UsageError("Missing search context", SEARCH_USAGE);
@@ -163,7 +199,7 @@ async function search(
   if (verbose) {
     for (const { title, chapter, verse, scripture } of results) {
       output.out(
-        `${ANSI_FG_WHITE_BG_BLUE}${title} ${chapter}:${verse}${ANSI_RESET}  ${colorize(scripture)}`,
+        `${ANSI_FG_WHITE_BG_BLUE}${title} ${chapter}:${verse}${ANSI_RESET}  ${colorize(hideStrongs ? removeStrongs(scripture) : scripture)}`,
       );
     }
   }
@@ -239,13 +275,102 @@ async function wordMatch(
   }
 }
 
+async function verses(
+  args: readonly string[],
+  output: Output,
+  openDatabase: () => Promise<EswordDatabase>,
+): Promise<void> {
+  if (args.length === 0) {
+    output.out(`\n${VERSES_USAGE}\n`);
+    return;
+  }
+  // Also accept the single-dash long form "-verse".
+  const normalized = args.map((arg) => arg.replace(/^-verse(?==|$)/, "--verse"));
+  const { verse: reference, "hide-strongs": hideStrongs } = parseOptions(
+    normalized,
+    VERSES_OPTIONS,
+    VERSES_USAGE,
+  );
+  if (reference === undefined) {
+    throw new UsageError("Missing verse reference", VERSES_USAGE);
+  }
+  const match = VERSE_REFERENCE.exec(reference.trim());
+  if (match === null) {
+    throw new UsageError(
+      `Invalid verse reference [${reference}]: expected title:chapter:verse or title:chapter:verse-verse`,
+      VERSES_USAGE,
+    );
+  }
+  const [, title, chapterText, fromText, toText = fromText] = match;
+  const chapter = Number(chapterText);
+  const fromVerse = Number(fromText);
+  const toVerse = Number(toText);
+  if (fromVerse > toVerse) {
+    throw new UsageError(
+      `Invalid verse range [${fromVerse}-${toVerse}]: the first verse comes after the last`,
+      VERSES_USAGE,
+    );
+  }
+
+  const db = await openDatabase();
+  let results: SearchResult[];
+  try {
+    const books = db.findBooksByTitle(title!);
+    if (books.length === 0) {
+      throw new UsageError(
+        `Unknown book title [${title}]. Use a full or short title, or its first ${MIN_TITLE_PREFIX} to ${MAX_TITLE_PREFIX} letters`,
+        VERSES_USAGE,
+      );
+    }
+    if (books.length > 1) {
+      throw new UsageError(
+        `Book title [${title}] matches more than one book. Specify one of: ${books.map((book) => book.title).join(", ")}`,
+        VERSES_USAGE,
+      );
+    }
+    const book = books[0]!;
+    if (chapter < 1 || chapter > book.chapters) {
+      throw new UsageError(
+        `Invalid chapter [${chapter}]: ${book.title} has ${book.chapters} chapters`,
+        VERSES_USAGE,
+      );
+    }
+    const verseCount = db.countVersesInChapter(book.id, chapter);
+    if (fromVerse < 1 || toVerse > verseCount) {
+      throw new UsageError(
+        `Invalid verse [${fromVerse === toVerse ? fromVerse : `${fromVerse}-${toVerse}`}]: ${book.title} ${chapter} has ${verseCount} verses`,
+        VERSES_USAGE,
+      );
+    }
+    results = db.findVersesByBookChapterAndRange(
+      book.id,
+      chapter,
+      fromVerse,
+      toVerse,
+    );
+  } finally {
+    db.close();
+  }
+
+  output.out("");
+  for (const { title, chapter, verse, scripture } of results) {
+    output.out(
+      `${ANSI_FG_WHITE_BG_BLUE}${title} ${chapter}:${verse}${ANSI_RESET}  ${colorize(hideStrongs ? removeStrongs(scripture) : scripture)}`,
+    );
+  }
+  output.out("");
+}
+
 function parseOptions<T extends NonNullable<ParseArgsConfig["options"]>>(
   args: readonly string[],
   options: T,
   usage: string,
 ) {
   // Like picocli, also accept "-c=Bible"; parseArgs only knows "-c Bible" and "-cBible".
-  const normalized = args.map((arg) => arg.replace(/^(-[a-z])=(?=.)/, "$1"));
+  // parseArgs short options are a single letter, so map "-hs" to its long form.
+  const normalized = args.map((arg) =>
+    arg === "-hs" ? "--hide-strongs" : arg.replace(/^(-[a-z])=(?=.)/, "$1"),
+  );
   try {
     return parseArgs({ args: normalized, options }).values;
   } catch (error) {
@@ -262,6 +387,10 @@ function parseOptions<T extends NonNullable<ParseArgsConfig["options"]>>(
 
 const isWordMatchContext = (context: string): context is WordMatchContext =>
   (WORD_MATCH_CONTEXTS as readonly string[]).includes(context);
+
+/** Removes the Strong's numbers from a verse, leaving the words and punctuation. */
+export const removeStrongs = (scripture: string): string =>
+  scripture.replace(STRONGS_NUMBERS, "").replace(/ {2,}/g, " ").trim();
 
 const colorize = (scripture: string): string =>
   SCRIPTURE_STYLES.reduce(

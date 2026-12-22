@@ -83,6 +83,13 @@ const RESULT_COLUMNS =
   "bible.book, book.title, book.short_title as shortTitle, bible.chapter, bible.verse";
 const HIGHLIGHTED_SCRIPTURE = `highlight(BibleFTS, 3, '${MATCH_START_TAG}', '${MATCH_END_TAG}') as scripture`;
 
+// A partial book title must have this many characters to match the start of a title.
+export const MIN_TITLE_PREFIX = 3;
+export const MAX_TITLE_PREFIX = 5;
+
+const normalizeTitle = (title: string): string =>
+  title.replace(/\s+/g, "").toLowerCase();
+
 // The repository ships only the Brotli-compressed file (about 6 MB instead of 36 MB).
 // The first open decompresses it once to DEFAULT_DATABASE_PATH (git-ignored), and later
 // opens read that cache directly, because reading 36 MB from disk is much faster than
@@ -252,6 +259,55 @@ export class EswordDatabase {
 
   findBookById(id: number): Book | undefined {
     return this.#select<Book>(`${BOOK_SQL} where id = ?`, id)[0];
+  }
+
+  /**
+   * Finds the books a title typed by the user may stand for, ignoring case and spaces:
+   * the book whose full title it is, or else every book whose short title it is or
+   * whose title starts with it (3 to 5 characters). More than one book means the
+   * title is ambiguous, as "Phil" (Philippians, Philemon) or "Jud" (Judges, Jude).
+   */
+  findBooksByTitle(title: string): Book[] {
+    const key = normalizeTitle(title);
+    const books = this.findAllBooks();
+    const exact = books.filter((book) => normalizeTitle(book.title) === key);
+    if (exact.length > 0) return exact;
+    const isPrefix =
+      key.length >= MIN_TITLE_PREFIX && key.length <= MAX_TITLE_PREFIX;
+    return books.filter(
+      (book) =>
+        normalizeTitle(book.shortTitle) === key ||
+        (isPrefix && normalizeTitle(book.title).startsWith(key)),
+    );
+  }
+
+  /** The highest verse number in the chapter, or 0 when the chapter does not exist. */
+  countVersesInChapter(book: number, chapter: number): number {
+    return (this.#db.selectValue(
+      "select max(verse) from Bible where book = ? and chapter = ?",
+      [book, chapter],
+    ) ?? 0) as number;
+  }
+
+  /** Verses `fromVerse` through `toVerse` of a chapter, read from the Bible table. */
+  findVersesByBookChapterAndRange(
+    book: number,
+    chapter: number,
+    fromVerse: number,
+    toVerse: number,
+  ): SearchResult[] {
+    return this.#select(
+      // The Bible columns are capitalized in the file, so every one of them needs an alias.
+      "select bible.book as book, book.title as title, book.short_title as shortTitle, " +
+        "bible.chapter as chapter, bible.verse as verse, bible.scripture as scripture " +
+        "from Bible bible, Book book " +
+        "where bible.book = book.id and bible.book = ? and bible.chapter = ? " +
+        "and bible.verse between ? and ? order by bible.verse",
+      book,
+      chapter,
+      fromVerse,
+      toVerse,
+    );
   }
 
   findAllContexts(): Context[] {
