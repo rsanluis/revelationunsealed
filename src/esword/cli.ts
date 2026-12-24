@@ -11,6 +11,11 @@ import {
   type WordMatchContext,
 } from "./database.ts";
 import {
+  highlightPhrase,
+  phrasePattern,
+  STRONGS_NUMBERS,
+} from "./scripture.ts";
+import {
   isSkippedGreekNumber,
   lookupStrongs,
   parseStrongsCode,
@@ -31,6 +36,7 @@ const ROOT_USAGE = `Usage: esword [COMMAND]
 Command line utility to search the KJV+ Bible
 Commands:
   search     Search the KJV+ Bible using Full Text Search
+  phrase     Search the KJV+ Bible for an exact phrase
   wordmatch  Search the KJV+ Bible using Word Matches
   verses     Show a verse or a range of verses of the KJV+ Bible
   strong     Show the Strong's dictionary entry for a Hebrew or Greek code`;
@@ -45,6 +51,19 @@ Search the KJV+ Bible using Full Text Search
                               verses shown with -v
   -s, --search-str=<searchStr>
                             Search string
+  -v, --verbose             Verbose mode.  Show Bible verses`;
+
+const PHRASE_USAGE = `Usage: esword phrase [-v] [-hs] -c=<context> -s=<phrase>
+Search the KJV+ Bible for an exact phrase
+  -c, --context=<context>   Search context: [Bible, OldTestament, Pentateuch,
+                              History, Wisdom, MajorProphets, MinorProphets,
+                              NewTestament, GospelsActs, PaulsLetters,
+                              GeneralLetters, Apocalypse]
+  -hs, --hide-strongs       Hide the Strong's numbers (H1234, G1234) in the
+                              verses shown with -v
+  -s, --search-str=<phrase> Phrase to find: whole words and punctuation exactly
+                              as in the verse, in any case.  Put a phrase with
+                              spaces in double quotes: "shall come to pass"
   -v, --verbose             Verbose mode.  Show Bible verses`;
 
 const WORDMATCH_USAGE = `Usage: esword wordmatch [-c=<context>] [-m=<searchByMatches>]
@@ -88,12 +107,6 @@ const VERSES_OPTIONS = {
   verse: { type: "string", short: "v" },
   "hide-strongs": { type: "boolean" },
 } as const satisfies ParseArgsConfig["options"];
-
-// A run of Strong's numbers, each in <num> tags, sometimes wrapped in parentheses as
-// <sup>(</sup><num>H853</num><sup>)</sup>, together with the whitespace before it.
-// ".*?" rather than "[^<]*", so a search highlight inside a number is removed with it.
-const STRONGS_NUMBERS =
-  /\s*(?:<sup>\(<\/sup>)?<num>.*?<\/num>(?:\s*<num>.*?<\/num>)*(?:<sup>\)<\/sup>)?/g;
 
 // title:chapter:verse or title:chapter:fromVerse-toVerse. The title may itself contain spaces.
 const VERSE_REFERENCE = /^(.+?)\s*:\s*(\d+)\s*:\s*(\d+)(?:\s*-\s*(\d+))?$/;
@@ -157,6 +170,9 @@ export async function run(
       case "search":
         await search(rest, output, openDatabase);
         return 0;
+      case "phrase":
+        await phrase(rest, output, openDatabase);
+        return 0;
       case "wordmatch":
         await wordMatch(rest, output, openDatabase);
         return 0;
@@ -218,6 +234,64 @@ async function search(
     db.close();
   }
 
+  printResults(output, results, countMatches(results), verbose, hideStrongs);
+}
+
+async function phrase(
+  args: readonly string[],
+  output: Output,
+  openDatabase: () => Promise<EswordDatabase>,
+): Promise<void> {
+  if (args.length === 0) {
+    output.out(`\n${PHRASE_USAGE}\n`);
+    return;
+  }
+  const {
+    context,
+    "search-str": searchStr,
+    verbose,
+    "hide-strongs": hideStrongs,
+  } = parseOptions(args, SEARCH_OPTIONS, PHRASE_USAGE);
+  if (context === undefined) {
+    throw new UsageError("Missing search context", PHRASE_USAGE);
+  }
+  if (searchStr === undefined || searchStr.trim() === "") {
+    throw new UsageError("Missing search string", PHRASE_USAGE);
+  }
+
+  const db = await openDatabase();
+  let verses: SearchResult[];
+  try {
+    if (db.findByContext(context).length === 0) {
+      throw new UsageError(`Invalid search context [${context}]`, PHRASE_USAGE);
+    }
+    verses = db.findVersesByContext(context);
+  } finally {
+    db.close();
+  }
+
+  // Not an FTS5 phrase query: the Strong's numbers are indexed as words, so FTS5 misses
+  // a phrase with a number between its words, as in "shall<num>G3195</num> come to pass".
+  const pattern = phrasePattern(searchStr);
+  const results: SearchResult[] = [];
+  let total = 0;
+  for (const verse of verses) {
+    const { scripture, matches } = highlightPhrase(verse.scripture, pattern);
+    if (matches === 0) continue;
+    results.push({ ...verse, scripture });
+    total += matches;
+  }
+  printResults(output, results, total, verbose, hideStrongs);
+}
+
+/** Shows the verses found, when verbose, and the number of verses and matches. */
+function printResults(
+  output: Output,
+  results: readonly SearchResult[],
+  matches: number,
+  verbose = false,
+  hideStrongs = false,
+): void {
   output.out("");
   if (verbose) {
     for (const { title, chapter, verse, scripture } of results) {
@@ -227,7 +301,7 @@ async function search(
     }
   }
   output.out(
-    `\n${ANSI_COLOR_WHITE}${ANSI_BOLD}verses: ${results.length}   matches: ${countMatches(results)}${ANSI_RESET}\n`,
+    `\n${ANSI_COLOR_WHITE}${ANSI_BOLD}verses: ${results.length}   matches: ${matches}${ANSI_RESET}\n`,
   );
 }
 

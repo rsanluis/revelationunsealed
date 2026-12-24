@@ -16,6 +16,8 @@ Requires Node.js 22.18 or later. Run `npm install` first. On Mac, Linux and Stac
 ```
 esword search -c Bible -s obey
 esword search -v -c NewTestament -s babes
+esword phrase -c Bible -s "shall come to pass"
+esword phrase -v -hs -c Bible -s "shall come to pass"
 esword wordmatch -c Bible -w horses
 esword wordmatch -c DanRev -m 30
 esword verses -v Genesis:3:1
@@ -26,8 +28,10 @@ esword strong -c H315
 esword strong -c g25
 esword strong -c 315
 ```
-Add `-hs` (`--hide-strongs`) to `esword verses` or `esword search -v` to hide the Strong's numbers (H1234, G1234) in the verses.
-Run `esword search`, `esword wordmatch`, `esword verses` or `esword strong` without options to list the available options and contexts.
+Add `-hs` (`--hide-strongs`) to `esword verses`, `esword search -v` or `esword phrase -v` to hide the Strong's numbers (H1234, G1234) in the verses.
+Run `esword search`, `esword phrase`, `esword wordmatch`, `esword verses` or `esword strong` without options to list the available options and contexts.
+
+`esword search` is a full text search: `-s` takes one or more words and [FTS5 operators](https://www.sqlite.org/fts5.html#full_text_query_syntax). `esword phrase` finds an exact phrase: whole words and punctuation as in the verse, in any case, ignoring the Strong's numbers between the words. Put a phrase with spaces in double quotes.
 
 `esword strong` shows the Strong's dictionary entry for a code: `H` for Hebrew, `G` for Greek (case does not matter), or a bare number for both. The dictionaries in [`strongs/`](strongs/) come unchanged from the [Open Scriptures Strong's project](https://github.com/openscriptures/strongs) and are licensed CC-BY-SA; see [`strongs/README.md`](strongs/README.md).
 

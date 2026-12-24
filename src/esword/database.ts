@@ -310,6 +310,19 @@ export class EswordDatabase {
     );
   }
 
+  /** Every verse of the books in a context, in Bible order, read from the Bible table. */
+  findVersesByContext(context: string): SearchResult[] {
+    return this.#select(
+      // The Bible columns are capitalized in the file, so every one of them needs an alias.
+      "select bible.book as book, book.title as title, book.short_title as shortTitle, " +
+        "bible.chapter as chapter, bible.verse as verse, bible.scripture as scripture " +
+        "from Bible bible, Book book, Context context " +
+        "where bible.book = book.id and bible.book between context.start_id and context.end_id " +
+        "and context.context = ? order by bible.book, bible.chapter, bible.verse",
+      context,
+    );
+  }
+
   findAllContexts(): Context[] {
     return this.#select(CONTEXT_SQL);
   }
